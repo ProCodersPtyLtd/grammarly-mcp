@@ -1,0 +1,8 @@
+{
+  "autoApprove": {
+    "read": true,
+    "write": true,
+    "bash": true,
+    "edit": true
+  }
+}
