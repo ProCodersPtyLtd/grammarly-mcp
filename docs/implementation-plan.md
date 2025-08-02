@@ -1,7 +1,7 @@
 # Grammarly MCP Server Implementation Plan
 
-## Project Overview
-Building a lightweight Model Context Protocol (MCP) server for Grammarly integration using .NET 9, Aspire, and Microsoft's official MCP SDK. The server will expose Grammarly's grammar checking capabilities through the standardized MCP protocol.
+## Technical Implementation Overview
+A .NET 9 Aspire-based MCP server implementing Grammarly's Writing Score, AI Detection, and Plagiarism APIs for creative writing assistance. The server exposes standardized MCP tools for AI writing assistants to provide real-time writing quality feedback and improvement suggestions.
 
 ## Architecture Decision
 
@@ -18,6 +18,20 @@ Building a lightweight Model Context Protocol (MCP) server for Grammarly integra
 - **Observability** - Integrated logging, metrics, and tracing
 - **Local development** - Simplified local debugging and testing
 - **Production ready** - Direct path to Azure Container Apps/AKS
+
+## API Integration Requirements
+
+### Grammarly Enterprise APIs
+- **Writing Score API**: Primary scoring service (Overall, Engagement, Correctness, Delivery, Clarity)
+- **AI Detection API**: Content authenticity validation (confidence scores 0-1)
+- **Plagiarism Detection API**: Originality verification against web/academic sources
+
+### Technical Constraints
+- **Authentication**: OAuth 2.0 with scope-specific access tokens
+- **Rate Limits**: 10 req/sec (POST), 50 req/sec (GET)
+- **Content Limits**: 30-100,000 characters, 4MB max file size
+- **Formats**: .doc, .docx, .odt, .txt, .rtf
+- **Retention**: 30-day score availability
 
 ## Solution Structure
 
@@ -100,29 +114,55 @@ grammarly-mcp/
 - **xUnit** - Testing framework
 - **FluentAssertions** - Test assertions
 
-## MCP Tools to Implement
+## MCP Tools Implementation
 
-### 1. Grammar Check Tool
+### Tool Interfaces
+
 ```csharp
-[McpServerTool, Description("Checks text for grammar errors and provides corrections")]
-public static async Task<GrammarCheckResult> CheckGrammar(
-    [Description("Text to check for grammar errors")] string text,
-    [Description("Language code (default: en-US)")] string language = "en-US")
+// Core scoring tool
+[McpServerTool("grammarly_score")]
+public static async Task<WritingScoreResult> ScoreWriting(string text, FileFormat format = FileFormat.PlainText)
+
+// AI detection tool  
+[McpServerTool("grammarly_ai_check")]
+public static async Task<AIDetectionResult> CheckAIContent(string text)
+
+// Plagiarism detection tool
+[McpServerTool("grammarly_originality")]
+public static async Task<OriginalityResult> CheckOriginality(string text)
+
+// Comparison analysis tool
+[McpServerTool("grammarly_compare")]
+public static async Task<ComparisonResult> CompareVersions(string previousText, string currentText)
+
+// Batch analysis tool
+[McpServerTool("grammarly_bulk_analyze")]
+public static async Task<BulkAnalysisResult> AnalyzeBatch(string[] textSamples)
 ```
 
-### 2. Writing Enhancement Tool
-```csharp
-[McpServerTool, Description("Provides writing style suggestions and improvements")]
-public static async Task<WritingEnhancementResult> EnhanceWriting(
-    [Description("Text to enhance")] string text,
-    [Description("Writing goal (academic, business, creative)")] WritingGoal goal = WritingGoal.General)
-```
+### Response Models
 
-### 3. Plagiarism Check Tool (if available)
 ```csharp
-[McpServerTool, Description("Checks text for potential plagiarism")]
-public static async Task<PlagiarismCheckResult> CheckPlagiarism(
-    [Description("Text to check")] string text)
+public record WritingScoreResult(
+    int OverallScore,
+    int EngagementScore, 
+    int CorrectnessScore,
+    int DeliveryScore,
+    int ClarityScore,
+    string RequestId,
+    DateTime Timestamp);
+
+public record AIDetectionResult(
+    double AverageConfidence,
+    double AIGeneratedPercentage,
+    string RequestId,
+    DateTime Timestamp);
+
+public record OriginalityResult(
+    double OriginalityScore,
+    MatchedSource[] Sources,
+    string RequestId,
+    DateTime Timestamp);
 ```
 
 ## Deployment Strategy
@@ -159,19 +199,26 @@ public static async Task<PlagiarismCheckResult> CheckPlagiarism(
 - API key validation
 - Rate limiting implementation
 
-## Success Criteria
+## Performance & Quality Targets
 
-### Functional
-- ✅ MCP server responds to standard protocol messages
-- ✅ Grammar checking returns accurate results
-- ✅ Proper error handling and validation
-- ✅ Sub-second response times for typical requests
+### Functional Requirements
+- MCP protocol compliance with stdio transport
+- All 5 Grammarly API integrations operational
+- Request/response validation and error handling
+- Concurrent request processing with rate limiting
+- Caching layer for improved performance
 
-### Non-Functional
-- ✅ 99.9% uptime SLA
-- ✅ Auto-scaling based on demand
-- ✅ Comprehensive monitoring and alerting
-- ✅ Zero-downtime deployments
+### Performance Targets
+- **Response Time**: <2 seconds for text analysis requests
+- **Throughput**: 100+ concurrent requests
+- **Availability**: 99.5% uptime
+- **Cache Hit Rate**: >80% for repeated content
+
+### Quality Gates
+- Unit test coverage >90%
+- Integration tests for all MCP tools
+- Load testing under expected traffic
+- Security scanning with zero critical issues
 
 ## Next Steps
 
@@ -183,15 +230,25 @@ public static async Task<PlagiarismCheckResult> CheckPlagiarism(
 
 ## Notes
 
-### Assumptions
-- Grammarly API access available (business/enterprise plan)
-- Azure subscription with Container Apps enabled
-- GitHub repository for source control and CI/CD
+## Implementation Dependencies
 
-### Risks & Mitigations
-- **Grammarly API limits**: Implement caching and rate limiting
-- **MCP SDK stability**: Monitor for updates, have fallback plan
-- **Azure costs**: Implement auto-scaling and cost monitoring
+### Required Access
+- Grammarly Enterprise/Education plan with API access
+- OAuth 2.0 credentials with required scopes
+- Azure subscription for Container Apps deployment
+- GitHub repository for CI/CD pipeline
+
+### Critical Mitigations
+- **Rate Limiting**: Implement request queuing and backoff strategies
+- **Caching**: Redis-based caching for repeated content analysis
+- **Fallback**: Local NLP scoring when Grammarly APIs unavailable
+- **Monitoring**: Comprehensive telemetry and alerting
+
+### Development Environment
+- .NET 9 SDK with Aspire workload
+- Docker for local containerization
+- Azure CLI for infrastructure management
+- VS Code/Visual Studio with MCP debugging support
 
 ---
 
